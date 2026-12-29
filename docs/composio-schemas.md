@@ -32,6 +32,8 @@ never called a publish action.
   `share_to_feed`, `thumb_offset` (integer milliseconds), `is_carousel_item`, `location_id`
   and `alt_text` (a single image or an image carousel child, at most 1,000 characters). It
   also takes `audio_name`, which we do not send, so the name stays Instagram's default.
+- A draft does not show its cover, and Instagram accepted impossible `thumb_offset` values
+  without an error (draft check). Only a published Reel shows that the offset was used.
 - Its docs say to write hashtags as `%23`. **Do not.** Draft check: Instagram refused a
   caption with 31 raw `#` tags for having more than 30 hashtags, and accepted the same caption
   with `%23`, in which it saw none. A raw `#` arrives intact; `%23` would be printed.
