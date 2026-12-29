@@ -50,13 +50,13 @@ class TestPublishCarousel:
         """LOAD-BEARING: Meta rejects location_id on carousel children. Must go on parent only."""
 
         def _stub(slug: str, params: dict) -> dict:
-            if slug == "INSTAGRAM_CREATE_MEDIA_CONTAINER":
+            if slug == "INSTAGRAM_POST_IG_USER_MEDIA":
                 assert "location_id" not in params, "location_id must NOT be on carousel children"
                 return {"successful": True, "data": {"id": f"child-{params['image_url'][-1]}"}}
             if slug == "INSTAGRAM_CREATE_CAROUSEL_CONTAINER":
                 assert params["location_id"] == "loc-42", "parent must receive location_id"
                 return {"successful": True, "data": {"id": "carousel-ok"}}
-            if slug == "INSTAGRAM_CREATE_POST":
+            if slug == "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH":
                 return {"successful": True, "data": {"id": "media-final"}}
             raise AssertionError(f"unexpected slug {slug}")
 
@@ -76,7 +76,7 @@ class TestPublishCarousel:
         parent_calls = {"count": 0}
 
         def _stub(slug: str, params: dict) -> dict:
-            if slug == "INSTAGRAM_CREATE_MEDIA_CONTAINER":
+            if slug == "INSTAGRAM_POST_IG_USER_MEDIA":
                 return {"successful": True, "data": {"id": f"child-{params['image_url'][-1]}"}}
             if slug == "INSTAGRAM_CREATE_CAROUSEL_CONTAINER":
                 parent_calls["count"] += 1
@@ -86,7 +86,7 @@ class TestPublishCarousel:
                     )
                 assert "location_id" not in params
                 return {"successful": True, "data": {"id": "carousel-ok"}}
-            if slug == "INSTAGRAM_CREATE_POST":
+            if slug == "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH":
                 return {"successful": True, "data": {"id": "media-final"}}
             raise AssertionError(slug)
 
@@ -124,9 +124,7 @@ def test_duplicate_child_ids_never_create_parent(monkeypatch):
         publish_carousel(["a", "b"], "caption", before_publish=callback)
     callback.assert_not_called()
     assert execute.call_count == 2
-    assert all(
-        call.args[0] == "INSTAGRAM_CREATE_MEDIA_CONTAINER" for call in execute.call_args_list
-    )
+    assert all(call.args[0] == "INSTAGRAM_POST_IG_USER_MEDIA" for call in execute.call_args_list)
 
 
 @pytest.mark.parametrize("identifier", ["", None, 123])

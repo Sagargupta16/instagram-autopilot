@@ -7,7 +7,7 @@ import time
 from src.adapters.composio import ComposioActionError, ComposioResponseError, validate_action_result
 from src.publishing.boundaries import ActionExecutor
 
-STATUS_ACTION = "INSTAGRAM_GET_POST_STATUS"
+STATUS_ACTION = "INSTAGRAM_GET_IG_MEDIA"
 POLL_INTERVAL_SECONDS = 3
 
 
@@ -16,13 +16,15 @@ def wait_until_ready(
 ) -> None:
     """Require FINISHED; deadlines and a poll cap bound pending containers.
 
-    Schema verified at https://docs.composio.dev/toolkits/instagram on 2026-09-20.
-    CREATE_POST has no wait parameters; GET_POST_STATUS accepts creation_id.
+    The action's docs say published media only, but it returns status_code for a container too
+    (docs/composio-schemas.md). The publish action can wait by itself, but only after
+    before_publish, where a container that fails to process would be an uncertain outcome.
     """
     deadline = time.monotonic() + max_wait_seconds
     for _ in range(max_wait_seconds // POLL_INTERVAL_SECONDS + 1):
         result = validate_action_result(
-            execute(STATUS_ACTION, params={"creation_id": creation_id}), STATUS_ACTION
+            execute(STATUS_ACTION, params={"ig_media_id": creation_id, "fields": "status_code"}),
+            STATUS_ACTION,
         )
         status = result["data"].get("status_code")
         if status == "FINISHED":

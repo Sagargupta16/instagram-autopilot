@@ -33,10 +33,10 @@ def _create_child_container(
     if alt_text is not None:
         params["alt_text"] = alt_text
     result = execute_action(
-        "INSTAGRAM_CREATE_MEDIA_CONTAINER",
+        "INSTAGRAM_POST_IG_USER_MEDIA",
         params=params,
     )
-    return media_id(result, "INSTAGRAM_CREATE_MEDIA_CONTAINER")
+    return media_id(result, "INSTAGRAM_POST_IG_USER_MEDIA")
 
 
 def _create_parent_container(params: dict[str, Any], location_id: str | None) -> dict:
@@ -86,10 +86,10 @@ def publish_carousel(
     if before_publish is not None:
         before_publish(carousel_id)
     published = execute_action(
-        "INSTAGRAM_CREATE_POST",
+        "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
         params=params,
     )
-    identifier = media_id(published, "INSTAGRAM_CREATE_POST")
+    identifier = media_id(published, "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH")
     log.info("Published carousel! Media ID: %s (%d slides)", identifier, len(image_urls))
     return identifier
 

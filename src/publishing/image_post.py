@@ -15,9 +15,7 @@ log = logging.getLogger(__name__)
 
 
 def _create_container(params: dict[str, Any], location_id: str | None) -> dict:
-    return create_with_location(
-        execute_action, "INSTAGRAM_CREATE_MEDIA_CONTAINER", params, location_id
-    )
+    return create_with_location(execute_action, "INSTAGRAM_POST_IG_USER_MEDIA", params, location_id)
 
 
 def publish_image_post(
@@ -42,7 +40,7 @@ def publish_image_post(
     if alt_text is not None:
         params["alt_text"] = alt_text
     container = _create_container(params, location_id)
-    creation_id = media_id(container, "INSTAGRAM_CREATE_MEDIA_CONTAINER")
+    creation_id = media_id(container, "INSTAGRAM_POST_IG_USER_MEDIA")
     log.info("Container created: %s", creation_id)
 
     wait_until_ready(creation_id, execute_action)
@@ -52,9 +50,9 @@ def publish_image_post(
     if before_publish is not None:
         before_publish(creation_id)
     published = execute_action(
-        "INSTAGRAM_CREATE_POST",
+        "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
         params=params,
     )
-    identifier = media_id(published, "INSTAGRAM_CREATE_POST")
+    identifier = media_id(published, "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH")
     log.info("Published image post! Media ID: %s", identifier)
     return identifier

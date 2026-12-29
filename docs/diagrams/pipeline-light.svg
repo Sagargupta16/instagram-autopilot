@@ -35,11 +35,11 @@ nodes:
   ffmpeg: { icon: logos:ffmpeg-icon, label: ffmpeg, note: H.264 + Mixkit music, in: render, evidence: ["src/media/video/svg_video.py:165#encode_command", "src/media/audio/audio_bake.py:32#bake"] }
   voice: { icon: tabler:microphone, label: Kokoro narration, note: "reads on-screen lines, 30 s cap", in: render, evidence: "src/media/audio/narration.py:203#fitted" }
   probe: { icon: tabler:checklist, label: ffprobe check, note: before any upload, in: runner, evidence: "src/media/video/reel_probe.py:27#verify" }
-  publish: { icon: tabler:send, label: Upload and publish, note: never a blind retry, in: runner, align: probe, evidence: ["src/flows/svg_reel_flow.py:163#upload_video", "src/publishing/reel.py:27#publish_reel"] }
+  publish: { icon: tabler:send, label: Upload and publish, note: never a blind retry, in: runner, align: probe, evidence: ["src/flows/svg_reel_flow.py:163#upload_video", "src/publishing/reel.py:25#publish_reel"] }
   state: { icon: github:git-branch, label: autopilot-state, note: GitHub state branch, evidence: "src/state/github.py:16#autopilot-state" }
   cloudinary: { icon: logos:cloudinary-icon, label: Cloudinary, note: checked public URL, evidence: "src/adapters/cloudinary_host.py:109#upload_video" }
   composio: { icon: tabler:api, label: Composio, note: Instagram tools, evidence: "src/adapters/composio.py:15#API_URL" }
-  instagram: { icon: logos:instagram-icon, label: Instagram, note: Reel on the feed, evidence: "src/publishing/reel.py:61#INSTAGRAM_CREATE_POST" }
+  instagram: { icon: logos:instagram-icon, label: Instagram, note: Reel on the feed, evidence: "src/publishing/reel.py:60#INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH" }
 
 edges:
   - cron -> claim: { label: slot due or create one, evidence: [".github/workflows/daily-post.yml:7#cron", ".github/workflows/daily-post.yml:32#post_now"] }
@@ -56,10 +56,10 @@ edges:
   - ffmpeg -> probe: { evidence: "src/flows/svg_reel_flow.py:89#verify" }
   - probe -> publish: { evidence: "src/flows/svg_reel_flow.py:146#_prepare" }
   - publish -> cloudinary: { label: upload MP4, evidence: "src/flows/svg_reel_flow.py:163#upload_video" }
-  - publish -> composio: { label: "container, status, publish", evidence: ["src/publishing/reel.py:51#_create_container", "src/publishing/reel.py:56#wait_until_ready", "src/publishing/reel.py:61#INSTAGRAM_CREATE_POST"] }
+  - publish -> composio: { label: "container, status, publish", evidence: ["src/publishing/reel.py:50#_create_container", "src/publishing/reel.py:55#wait_until_ready", "src/publishing/reel.py:60#INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH"] }
   - publish -> state: { label: "checkpoint, then receipt", evidence: ["src/main.py:74#before_publish", "src/main.py:147#complete"] }
   - composio -> instagram: { label: Graph API, evidence: "src/adapters/cloudinary_host.py:112#Graph" }
-  - cloudinary -> instagram: { label: fetches video_url, evidence: ["src/publishing/reel.py:44#video_url", "src/adapters/cloudinary_host.py:113#res.cloudinary.com"] }
+  - cloudinary -> instagram: { label: fetches video_url, evidence: ["src/publishing/reel.py:43#video_url", "src/adapters/cloudinary_host.py:113#res.cloudinary.com"] }
 </orrery:spec></metadata>
 <title id="pipeline-light-sdw-title">instagram-autopilot pipeline</title>
 <desc id="pipeline-light-sdw-desc">instagram-autopilot pipeline. 23 components in 4 groups. Connections: Instagram Post to Claim the slot (slot due or create one); Claim the slot to autopilot-state (2/day cap, 180 min gap); Claim the slot to Fetch evidence; Evidence sources to Fetch evidence (titles + excerpts); Fetch evidence to Amazon Bedrock (evidence); Amazon Bedrock to Grounding gate (scene + caption); Grounding gate to SMIL SVG; Grounding gate to Kokoro narration; SMIL SVG to Headless Chrome; Headless Chrome to ffmpeg (frames); Kokoro narration to ffmpeg (voice clips); ffmpeg to ffprobe check; ffprobe check to Upload and publish; Upload and publish to Cloudinary (upload MP4); Upload and publish to Composio (container, status, publish); Upload and publish to autopilot-state (checkpoint, then receipt); Composio to Instagram (Graph API); Cloudinary to Instagram (fetches video_url).</desc>

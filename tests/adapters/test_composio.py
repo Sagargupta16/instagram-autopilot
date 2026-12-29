@@ -8,6 +8,7 @@ import pytest
 import requests
 
 from src.adapters.composio import (
+    TOOLKIT_VERSION,
     ComposioActionError,
     ComposioConnectionInactiveError,
     ComposioRequestError,
@@ -62,6 +63,8 @@ class TestExecuteAction:
         assert body["arguments"] == {"foo": "bar"}
         assert "connected_account_id" in body
         assert "user_id" in body
+        # 2026-07-03: with no version, API v3 ran the base version and answered 404.
+        assert body["version"] == TOOLKIT_VERSION != "00000000_00"
 
     @patch("src.adapters.composio.time.sleep", return_value=None)
     @patch("src.adapters.composio.requests.post")
@@ -73,7 +76,7 @@ class TestExecuteAction:
             json=MagicMock(return_value={"data": {"id": "ok"}, "successful": True}),
         )
         mock_post.side_effect = [failing, succeeding]
-        result = execute_action("INSTAGRAM_GET_POST_STATUS", {})
+        result = execute_action("INSTAGRAM_GET_IG_MEDIA", {})
         assert result["data"]["id"] == "ok"
         assert mock_post.call_count == 2
 
@@ -88,7 +91,7 @@ class TestExecuteAction:
             json=MagicMock(return_value={"data": {"id": "ok"}, "successful": True}),
         )
         mock_post.side_effect = [requests.ConnectionError("boom"), succeeding]
-        result = execute_action("INSTAGRAM_CREATE_MEDIA_CONTAINER", {})
+        result = execute_action("INSTAGRAM_POST_IG_USER_MEDIA", {})
         assert result["data"]["id"] == "ok"
         assert mock_post.call_count == 2
 
@@ -151,9 +154,20 @@ def test_final_publication_is_never_blindly_retried(monkeypatch, failure):
     monkeypatch.setattr("src.adapters.composio.requests.post", post)
     monkeypatch.setattr("src.adapters.composio.time.sleep", lambda _: None)
     with pytest.raises(ComposioRequestError) as caught:
-        execute_action("INSTAGRAM_CREATE_POST", {"creation_id": "parent"})
+        execute_action("INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH", {"creation_id": "parent"})
     assert not isinstance(caught.value, ComposioActionError)
     assert post.call_count == 1
+
+
+def test_http_refusal_logs_the_reason(monkeypatch, caplog):
+    response = requests.Response()
+    response.status_code = 410
+    response._content = b'{"error": {"message": "toolkit version retired"}}'
+    monkeypatch.setattr("src.adapters.composio.requests.post", MagicMock(return_value=response))
+    with pytest.raises(ComposioRequestError):
+        execute_action("INSTAGRAM_POST_IG_USER_MEDIA", {})
+    assert "410" in caplog.text
+    assert "toolkit version retired" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -172,7 +186,7 @@ def test_malformed_response_is_not_a_definite_action_failure(monkeypatch, payloa
     post = MagicMock(return_value=MagicMock(ok=True, status_code=200, json=lambda: payload))
     monkeypatch.setattr("src.adapters.composio.requests.post", post)
     with pytest.raises(ComposioResponseError) as caught:
-        execute_action("INSTAGRAM_CREATE_POST", {})
+        execute_action("INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH", {})
     assert not isinstance(caught.value, ComposioActionError)
     assert post.call_count == 1
 
@@ -185,7 +199,7 @@ def test_invalid_json_is_an_ambiguous_response(monkeypatch):
     )
     monkeypatch.setattr("src.adapters.composio.requests.post", post)
     with pytest.raises(ComposioResponseError):
-        execute_action("INSTAGRAM_CREATE_POST", {})
+        execute_action("INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH", {})
     assert post.call_count == 1
 
 
@@ -212,9 +226,9 @@ def test_structured_action_error_preserves_provider_details(monkeypatch):
         MagicMock(return_value=MagicMock(ok=True, status_code=200, json=lambda: payload)),
     )
     with pytest.raises(ComposioActionError) as caught:
-        execute_action("INSTAGRAM_CREATE_MEDIA_CONTAINER", {})
+        execute_action("INSTAGRAM_POST_IG_USER_MEDIA", {})
     assert caught.value.result == payload
-    assert caught.value.action_slug == "INSTAGRAM_CREATE_MEDIA_CONTAINER"
+    assert caught.value.action_slug == "INSTAGRAM_POST_IG_USER_MEDIA"
 
 
 def test_container_network_retries_are_bounded(monkeypatch):
@@ -222,5 +236,5 @@ def test_container_network_retries_are_bounded(monkeypatch):
     monkeypatch.setattr("src.adapters.composio.requests.post", post)
     monkeypatch.setattr("src.adapters.composio.time.sleep", lambda _: None)
     with pytest.raises(ComposioRequestError):
-        execute_action("INSTAGRAM_CREATE_MEDIA_CONTAINER", {})
+        execute_action("INSTAGRAM_POST_IG_USER_MEDIA", {})
     assert post.call_count == 3

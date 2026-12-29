@@ -36,10 +36,15 @@ def _invalid_location(value: object) -> bool:
     if isinstance(value, list):
         return any(_invalid_location(item) for item in value)
     if isinstance(value, str):
-        # Explicit provider identifiers only. 9004/2207052 means media download,
-        # and mentions of location in an unrelated failure do not justify retry.
+        # Meta's documented identifier, or the wording Instagram sent on 2026-12-29. 9004/2207052
+        # means media download, and other mentions of location do not justify retry.
         return (
-            re.search(r"\b(?:INSTAGRAM_PLATFORM_API__)?INVALID_LOCATION_ID\b", value, re.I)
+            re.search(
+                r"\b(?:INSTAGRAM_PLATFORM_API__)?INVALID_LOCATION_ID\b"
+                r"|\blocation_id is not a valid location page ID\b",
+                value,
+                re.I,
+            )
             is not None
         )
     return False
@@ -59,8 +64,8 @@ def create_with_location(
 
 
 def validate_alt_text(alt_text: str | None) -> None:
-    # Verified 2026-09-20: https://docs.composio.dev/toolkits/instagram
-    # CREATE_MEDIA_CONTAINER supports alt_text on images/children, <=1000 chars.
+    # Verified 2026-12-29: https://docs.composio.dev/toolkits/instagram
+    # POST_IG_USER_MEDIA supports alt_text on images/children, <=1000 chars.
     if alt_text is not None and (
         not isinstance(alt_text, str) or not alt_text.strip() or len(alt_text) > 1000
     ):

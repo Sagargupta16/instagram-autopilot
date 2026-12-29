@@ -16,6 +16,7 @@ from src.publishing.boundaries import create_with_location
         {"code": "INVALID_LOCATION_ID"},
         {"error": {"type": "INSTAGRAM_PLATFORM_API__INVALID_LOCATION_ID"}},
         "INSTAGRAM_PLATFORM_API__INVALID_LOCATION_ID: bad page id",
+        "Instagram API error (status 400): Param location_id is not a valid location page ID",
     ],
 )
 def test_explicit_location_error_retries_container_once(error):
@@ -26,7 +27,7 @@ def test_explicit_location_error_retries_container_once(error):
         ]
     )
     params = {"image_url": "https://example.com/image.jpg"}
-    result = create_with_location(execute, "INSTAGRAM_CREATE_MEDIA_CONTAINER", params, "bad")
+    result = create_with_location(execute, "INSTAGRAM_POST_IG_USER_MEDIA", params, "bad")
     assert result["data"]["id"] == "container"
     assert execute.call_args_list[0].kwargs["params"]["location_id"] == "bad"
     assert execute.call_args_list[1].kwargs["params"] == params
@@ -42,12 +43,12 @@ def test_non_error_metadata_cannot_trigger_location_retry():
         }
     )
     with pytest.raises(ComposioActionError):
-        create_with_location(execute, "INSTAGRAM_CREATE_MEDIA_CONTAINER", {}, "location")
+        create_with_location(execute, "INSTAGRAM_POST_IG_USER_MEDIA", {}, "location")
     assert execute.call_count == 1
 
 
 def test_repeated_invalid_location_failure_is_not_retried_again():
     execute = Mock(return_value={"successful": False, "error": {"code": "INVALID_LOCATION_ID"}})
     with pytest.raises(ComposioActionError):
-        create_with_location(execute, "INSTAGRAM_CREATE_MEDIA_CONTAINER", {}, "bad")
+        create_with_location(execute, "INSTAGRAM_POST_IG_USER_MEDIA", {}, "bad")
     assert execute.call_count == 2

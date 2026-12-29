@@ -1,33 +1,61 @@
 # Composio publishing schema evidence
 
-Read-only source inspected 2026-09-20:
-<https://docs.composio.dev/toolkits/instagram>.
-The page embeds tool-specific `input_parameters` and `output_parameters`.
-No credentials, model calls, or tool executions were used for verification.
+Read 2026-12-29 at toolkit version `20261225_00`, the one `TOOLKIT_VERSION` in
+`src/adapters/composio.py` pins: <https://docs.composio.dev/toolkits/instagram> and
+`GET /api/v3.1/tools/{slug}?version=20261225_00` with the project's own key. "Draft check"
+marks what real calls showed that day. They created drafts, which expire by themselves, and
+never called a publish action.
 
-- `INSTAGRAM_CREATE_MEDIA_CONTAINER` accepts optional `alt_text` (string)
-  for a single image or an image carousel child, at most 1,000 characters.
-  It is unsupported for videos, Reels, Stories, or carousel parents.
-- Re-read 2026-10-11 (toolkit version 20261008): `INSTAGRAM_CREATE_MEDIA_CONTAINER`
-  also accepts optional integer `thumb_offset`, "millisecond offset used to capture
-  the cover thumbnail frame" for videos and Reels, and `cover_url`. It has **no**
-  `audio_name`; only the newer `INSTAGRAM_POST_IG_USER_MEDIA` lists one. Reels send
-  `thumb_offset` from the composer's cover moment and never send `audio_name`.
-- `INSTAGRAM_CREATE_POST` accepts required `ig_user_id` and `creation_id`
-  (strings), plus optional `graph_api_version`. **It does not list
-  `max_wait_seconds` or `poll_interval_seconds`.** Its description mentions
-  internal retry for not-ready containers; our client never retries publication.
-- `INSTAGRAM_GET_POST_STATUS` accepts required `creation_id` (string), plus
-  optional `graph_api_version`. Its documented readiness state is `FINISHED`;
-  all carousel children must be ready before publishing the parent.
-- `INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH`, the newer final publishing action,
-  accepts `max_wait_seconds` and `poll_interval_seconds`. It is also excluded
-  from our retry allowlist, even though the publishers retain the legacy action.
-- The response envelope has required boolean `successful`, required `data`,
-  and optional `error`. IDs are required nonempty strings at publishing boundaries.
+## The toolkit version
 
-These are public schema observations, not a live publication or connected-account
-compatibility test. The legacy actions are currently marked deprecated.
+- Every call sends `version`. Without one, API v3 runs the base version `00000000_00`
+  (<https://docs.composio.dev/docs/tools-direct/toolkit-versioning>), which answers HTTP 404
+  (code 2401) for `INSTAGRAM_POST_IG_USER_MEDIA`, `INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH` and
+  `INSTAGRAM_GET_IG_MEDIA`. The switch of 2026-07-03 failed on that and was reverted (#15).
+- `INSTAGRAM_CREATE_MEDIA_CONTAINER` at the base version lists no `thumb_offset`,
+  `share_to_feed`, `alt_text` or `location_id`, and it ignores what it does not list: an
+  invalid location passed without an error (draft check), and five Reels posted from
+  2026-12-19 to 2026-12-22 have their first frame as the cover, not `cover_ms`. Those
+  Reels read `is_shared_to_feed` true, so sending `share_to_feed` changes nothing. The
+  base carousel action lists no `location_id` either.
+- Composio marked the base version deprecated on 2026-11-26 (the `Composio-Deprecated-Toolkits`
+  response header; it gives no end date). A dated version is deprecated 12 months after its
+  date and retired 3 months later, when every call answers HTTP 410. This pin lasts until
+  about 2028-03-25.
+- The pin is a dated version, not `latest`, because the code reads fields of the answers;
+  Composio gives the same advice. Repeat the checks below before moving it.
+
+## Actions
+
+- `INSTAGRAM_POST_IG_USER_MEDIA` creates the draft of an image, a Reel or a carousel child.
+  `ig_user_id` is required. We send `image_url` or `video_url`, `caption`, `media_type`,
+  `share_to_feed`, `thumb_offset` (integer milliseconds), `is_carousel_item`, `location_id`
+  and `alt_text` (a single image or an image carousel child, at most 1,000 characters). It
+  also takes `audio_name`, which we do not send, so the name stays Instagram's default.
+- A draft does not show its cover, and Instagram accepted impossible `thumb_offset` values
+  without an error (draft check). Only a published Reel shows that the offset was used.
+- Its docs say to write hashtags as `%23`. **Do not.** Draft check: Instagram refused a
+  caption with 31 raw `#` tags for having more than 30 hashtags, and accepted the same caption
+  with `%23`, in which it saw none. A raw `#` arrives intact; `%23` would be printed.
+- `INSTAGRAM_CREATE_CAROUSEL_CONTAINER` creates the carousel parent and is not deprecated. We
+  send `ig_user_id`, `children`, `caption` and `location_id`.
+- `INSTAGRAM_GET_IG_MEDIA` requires `ig_media_id`; we ask for `fields` `status_code`. Composio
+  names it as the replacement of the deprecated `INSTAGRAM_GET_POST_STATUS`, while its own docs
+  say published media only. Draft check: it returned `status_code` for Reel, image, carousel
+  child and carousel parent drafts (`IN_PROGRESS`, `FINISHED`, and `ERROR` for a video that
+  could not be fetched). All carousel children must be ready before the parent is created.
+- `INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH` requires `ig_user_id` and `creation_id`. By default it
+  waits up to 60 seconds for `FINISHED` before it publishes. Our own wait still runs first,
+  before `before_publish`, because any failure after that callback is an uncertain outcome. It
+  is not in our retry allowlist. No draft check covers it: only a real post can.
+- A `location_id` that Instagram refuses comes back as "Param location_id is not a valid
+  location page ID", from the draft and the carousel action alike (draft check), and is retried
+  once without it. Meta also documents `INSTAGRAM_PLATFORM_API__INVALID_LOCATION_ID`, for a Page
+  without location data.
+- `INSTAGRAM_GET_USER_INFO` (the end card's handle) is not deprecated. With `ig_user_id`
+  "me" and `fields` `username` it returned the live username at this version.
+- The response envelope has a boolean `successful`, `data` and an optional `error`. A refusal by
+  Instagram is HTTP 200 with `successful` false. IDs are required nonempty strings, in `data.id`.
 
 The caller owns durable storage: `before_publish(parent_creation_id)` must
 persist `publishing` before returning. Exceptions propagate unchanged from this

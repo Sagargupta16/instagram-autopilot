@@ -15,13 +15,19 @@ log = logging.getLogger(__name__)
 API_URL = "https://backend.composio.dev/api/v3/tools/execute"
 CONNECTED_ACCOUNT_URL = "https://backend.composio.dev/api/v3/connected_accounts/{id}"
 
+# Every call names its toolkit version. Without one, API v3 runs the base version 00000000_00,
+# which has none of the current actions (HTTP 404) and ignores thumb_offset and location_id.
+# A dated version is retired 15 months after its date (HTTP 410): move this before 2028-03,
+# and recheck docs/composio-schemas.md when you do.
+TOOLKIT_VERSION = "20261225_00"
+
 # Only these operations are safe to replay; container retries may leave drafts,
 # but cannot publish. Unknown actions, including final publication, get one try.
 RETRYABLE_ACTIONS = frozenset(
     {
-        "INSTAGRAM_CREATE_MEDIA_CONTAINER",
+        "INSTAGRAM_POST_IG_USER_MEDIA",
         "INSTAGRAM_CREATE_CAROUSEL_CONTAINER",
-        "INSTAGRAM_GET_POST_STATUS",
+        "INSTAGRAM_GET_IG_MEDIA",
     }
 )
 MAX_ATTEMPTS = 3
@@ -130,6 +136,7 @@ def execute_action(action_slug: str, params: dict) -> dict:
         "arguments": params,
         "connected_account_id": settings.composio_connected_account_id,
         "user_id": settings.composio_user_id,
+        "version": TOOLKIT_VERSION,
     }
     wait = params.get("max_wait_seconds", 0)
     if (
@@ -147,6 +154,10 @@ def execute_action(action_slug: str, params: dict) -> dict:
             timeout=max(120, wait + HTTP_TIMEOUT_MARGIN_SECONDS),
             attempts=MAX_ATTEMPTS if action_slug in RETRYABLE_ACTIONS else 1,
         )
+        if not resp.ok:  # the receipt keeps only the error's type
+            log.error(
+                "Composio answered %d to %s: %s", resp.status_code, action_slug, resp.text[:300]
+            )
         resp.raise_for_status()
     except requests.RequestException as error:
         raise ComposioRequestError(f"{action_slug}: request outcome unknown") from error
