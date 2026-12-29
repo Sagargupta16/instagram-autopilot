@@ -5,6 +5,7 @@ usage: uv run --frozen python scripts/check.py
 
 from __future__ import annotations
 
+import difflib
 import subprocess
 import sys
 from pathlib import Path
@@ -23,10 +24,19 @@ def pins(text: str) -> list[str]:
     return [line for line in text.splitlines() if not line.startswith("#")]
 
 
-def requirements_match_lock() -> bool:
-    export = ["uv", "export", "--frozen", "--no-dev", "--no-hashes"]
-    locked = subprocess.run(export, cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    return pins(locked) == pins((ROOT / "requirements.txt").read_text(encoding="utf-8"))
+def requirements_problem() -> str:
+    """Empty when requirements.txt holds exactly the pins of uv.lock; prints the differing ones."""
+    command = ["uv", "export", "--frozen", "--no-dev", "--no-hashes"]
+    export = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    if export.returncode:
+        return "uv export"
+    listed = pins((ROOT / "requirements.txt").read_text(encoding="utf-8"))
+    locked = pins(export.stdout)
+    if listed == locked:
+        return ""
+    diff = difflib.unified_diff(listed, locked, "requirements.txt", "uv.lock", lineterm="", n=0)
+    sys.stdout.write("\n".join(diff) + "\n")
+    return "requirements.txt differs from uv.lock (scripts/sync_requirements.sh)"
 
 
 def main() -> int:
@@ -34,8 +44,8 @@ def main() -> int:
     for name, command in STEPS.items():
         if subprocess.run([sys.executable, "-m", *command], cwd=ROOT).returncode:
             failed.append(name)
-    if not requirements_match_lock():
-        failed.append("requirements.txt differs from uv.lock (scripts/sync_requirements.sh)")
+    if problem := requirements_problem():
+        failed.append(problem)
     sys.stdout.write(f"check: {'FAILED: ' + ', '.join(failed) if failed else 'all passed'}\n")
     return bool(failed)
 
