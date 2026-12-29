@@ -1,10 +1,10 @@
 name: Instagram Post
 on:
   # Short scheduler ticks fill the day's planned slots; GitHub fires only a few of them (about
-  # four a day), late, so the application checks the UTC window and the real publish gap. Back
-  # since 2026-10-27: on demand alone left the account three days without a post.
-  # The Cloudflare cron in scheduler/ dispatches the same tick (tick: true) every 20 minutes in
-  # the window, since 2026-11-24 when this schedule fired once on 2026-11-23 and missed both slots.
+  # three a day), late, so the application checks the UTC window and the real publish gap. Keep
+  # this schedule: on demand alone, the account went days without a post.
+  # scheduler/ holds a Cloudflare cron that dispatches the same tick (tick: true) every 20 minutes
+  # in the window. It is not attached yet (checked 2026-12-29), so this is the only clock.
   schedule:
     - cron: '7,27,47 4-19 * * *'
   # On demand: the owner asks for a Reel ("create one") and the run posts it at once. A scheduled
