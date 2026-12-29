@@ -10,12 +10,10 @@ Headless Python publisher for a data and tech Instagram account, run by GitHub A
 
 ```
 uv sync --frozen
-uv run --frozen ruff check src tests scripts
-uv run --frozen ruff format --check src tests scripts
-uv run --frozen pytest --cov=src --cov-branch
+uv run --frozen python scripts/check.py
 ```
 
-Tests use dummy credentials, disable dotenv and block sockets. CI runs Python 3.12 and 3.14, and also fails when `requirements.txt` differs from the lock export.
+`check.py` runs lint, formatting, the tests with branch coverage, and compares `requirements.txt` with the lock export. CI runs the same command on Python 3.12 and 3.14. Tests use dummy credentials, disable dotenv and block sockets.
 
 - `uv run --frozen python scripts/fetch_voice_model.py` fetches the Kokoro narration model into the gitignored `assets/voice/`; with it, the sample render below narrates each sample. `scripts/narrate.py` is a PEP 723 script locked in `scripts/narrate.py.lock` (`uv lock --script scripts/narrate.py` after changing its dependencies) and runs on Python 3.13.
 - `uv run --frozen python scripts/render_svg_reel_sample.py` renders one sample Reel per pillar and a cover still of every sample in every look into `output/svg-reel-sample/` with real Chrome and ffmpeg (no credentials, no network); music is baked in when `uv run --frozen python scripts/fetch_audio_catalog.py` has fetched the library. CI uploads the result as the `svg-reel-sample` artifact.
