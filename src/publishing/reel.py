@@ -19,9 +19,7 @@ REEL_PUBLISH_MAX_WAIT_SECONDS = 120
 
 
 def _create_container(params: dict[str, Any], location_id: str | None) -> dict:
-    return create_with_location(
-        execute_action, "INSTAGRAM_CREATE_MEDIA_CONTAINER", params, location_id
-    )
+    return create_with_location(execute_action, "INSTAGRAM_POST_IG_USER_MEDIA", params, location_id)
 
 
 def publish_reel(
@@ -35,8 +33,9 @@ def publish_reel(
     """Return the media ID; callback must durably record publishing or raise.
 
     thumb_offset is the cover frame in milliseconds (the tool's documented integer field);
-    None keeps Instagram's default first frame. Any error after the callback leaves an
-    uncertain outcome for the caller.
+    None keeps Instagram's default first frame. The caption keeps its raw "#": the tool's docs
+    ask for %23, which Instagram receives as literal text. Any error after the callback leaves
+    an uncertain outcome for the caller.
     """
     log.info("Creating Instagram Reel container...")
     params: dict[str, Any] = {
@@ -49,7 +48,7 @@ def publish_reel(
     if thumb_offset is not None:
         params["thumb_offset"] = thumb_offset
     container = _create_container(params, location_id)
-    creation_id = media_id(container, "INSTAGRAM_CREATE_MEDIA_CONTAINER")
+    creation_id = media_id(container, "INSTAGRAM_POST_IG_USER_MEDIA")
     log.info("Reel container created: %s", creation_id)
 
     log.info("Waiting for Reel to process...")
@@ -58,9 +57,9 @@ def publish_reel(
     if before_publish is not None:
         before_publish(creation_id)
     published = execute_action(
-        "INSTAGRAM_CREATE_POST",
+        "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
         params=params,
     )
-    identifier = media_id(published, "INSTAGRAM_CREATE_POST")
+    identifier = media_id(published, "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH")
     log.info("Published Reel! Media ID: %s", identifier)
     return identifier

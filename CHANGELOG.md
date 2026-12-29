@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.1] - 2026-12-29
+
+### Changed
+- Publishing uses Composio's current Instagram actions, and none of the three it deprecated is called any more. `INSTAGRAM_CREATE_MEDIA_CONTAINER` is now `INSTAGRAM_POST_IG_USER_MEDIA` (the draft of a Reel, an image or a carousel child), `INSTAGRAM_CREATE_POST` is `INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH`, and `INSTAGRAM_GET_POST_STATUS` is `INSTAGRAM_GET_IG_MEDIA` with `fields` `status_code`. The carousel parent and the username lookup keep their actions, which are not deprecated. The checkpoint still sits between our own readiness wait and the publish call, and that call is still never retried.
+- Every Composio call names a toolkit version, `20261225_00` (`TOOLKIT_VERSION`). Without one, API v3 runs the base version `00000000_00`, which has none of the new actions: the same switch failed on 2026-07-03 with "Tool INSTAGRAM_POST_IG_USER_MEDIA not found" and was reverted. Composio also marked that whole base version deprecated on 2026-11-26, so every call was exposed, not only the three. A dated version is retired 15 months after its date, so this pin has to move before 2028-03.
+- Captions are unchanged. The new action's documentation asks for hashtags as `%23`, but Instagram receives that as literal text, so captions keep a raw `#` (checked with drafts that were never published; `docs/composio-schemas.md`).
+
+### Fixed
+- The cover frame reaches Instagram. The base version ignored `thumb_offset` without an error, so covers were the Reel's first frame, whatever `cover_ms` said (checked on five Reels posted from 2026-12-19 to 2026-12-22). From this release the grid shows the frame contract 24 describes. The base version lists no `share_to_feed`, `alt_text` or `location_id` either. The first changes nothing, since the live Reels are in the feed already; the other two belong to the photo formats and now reach Instagram too.
+- A photo post whose location Instagram refuses is still retried without it. Instagram's answer reads "Param location_id is not a valid location page ID", which the retry did not recognise.
+- A Composio call refused at the HTTP level logs its status and reason ("Composio answered 410 to ..."). The run log and the receipt named only the error's type, so a retired toolkit version would have stopped every post without saying why.
+
 ## [0.21.0] - 2026-11-27
 
 ### Changed

@@ -30,9 +30,9 @@ def remote(monkeypatch):
         events.append((slug, params))
         if slug in responses:
             result = responses[slug]
-        elif slug == "INSTAGRAM_GET_POST_STATUS":
+        elif slug == "INSTAGRAM_GET_IG_MEDIA":
             result = {"successful": True, "data": {"status_code": "FINISHED"}}
-        elif slug == "INSTAGRAM_CREATE_POST":
+        elif slug == "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH":
             result = {"successful": True, "data": {"id": "media-final"}}
         else:
             identifier = f"container-{len(containers) + 1}"
@@ -55,7 +55,7 @@ def test_durable_callback_is_immediately_before_final_request(remote, publisher,
 
     assert publisher(media, "caption", before_publish=before_publish) == "media-final"
     assert events[-2] == ("durable-publishing", containers[-1])
-    assert events[-1][0] == "INSTAGRAM_CREATE_POST"
+    assert events[-1][0] == "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH"
     assert events[-1][1] == {"ig_user_id": "123456", "creation_id": containers[-1]}
     assert sum(event[0] == "durable-publishing" for event in events) == 1
 
@@ -69,14 +69,14 @@ def test_callback_failure_prevents_publication(remote, publisher, media):
 
     with pytest.raises(OSError, match="durable record"):
         publisher(media, "caption", before_publish=fail_persistence)
-    assert not any(slug == "INSTAGRAM_CREATE_POST" for slug, _ in events)
+    assert not any(slug == "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH" for slug, _ in events)
 
 
 @pytest.mark.parametrize(("publisher", "media"), PUBLISHERS)
 @pytest.mark.parametrize("identifier", [None, "", " ", 123, True, [], {}])
 def test_invalid_container_id_never_reaches_callback(remote, publisher, media, identifier):
     events, responses, _ = remote
-    responses["INSTAGRAM_CREATE_MEDIA_CONTAINER"] = {"successful": True, "data": {"id": identifier}}
+    responses["INSTAGRAM_POST_IG_USER_MEDIA"] = {"successful": True, "data": {"id": identifier}}
     callback = Mock()
     with pytest.raises(ComposioResponseError):
         publisher(media, "caption", before_publish=callback)
@@ -97,12 +97,12 @@ def test_invalid_container_id_never_reaches_callback(remote, publisher, media, i
 )
 def test_malformed_publication_result_is_uncertain(remote, publisher, media, result):
     events, responses, _ = remote
-    responses["INSTAGRAM_CREATE_POST"] = result
+    responses["INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH"] = result
     callback = Mock()
     with pytest.raises(ComposioResponseError):
         publisher(media, "caption", before_publish=callback)
     callback.assert_called_once()
-    assert sum(slug == "INSTAGRAM_CREATE_POST" for slug, _ in events) == 1
+    assert sum(slug == "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH" for slug, _ in events) == 1
 
 
 @pytest.mark.parametrize(("publisher", "media"), PUBLISHERS)
@@ -111,7 +111,7 @@ def test_media_download_error_does_not_retry_without_location(remote, publisher,
     failing_slug = (
         "INSTAGRAM_CREATE_CAROUSEL_CONTAINER"
         if publisher is publish_carousel
-        else "INSTAGRAM_CREATE_MEDIA_CONTAINER"
+        else "INSTAGRAM_POST_IG_USER_MEDIA"
     )
     responses[failing_slug] = {
         "successful": False,
@@ -120,18 +120,18 @@ def test_media_download_error_does_not_retry_without_location(remote, publisher,
     with pytest.raises(ComposioActionError):
         publisher(media, "caption", location_id="location-42")
     assert sum(slug == failing_slug for slug, _ in events) == 1
-    assert not any(slug == "INSTAGRAM_CREATE_POST" for slug, _ in events)
+    assert not any(slug == "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH" for slug, _ in events)
 
 
 def test_alt_text_sent_only_to_corresponding_image_containers(remote):
     events, _, _ = remote
     publish_carousel(PUBLISHERS[0][1], "caption", alt_texts=["First image", "Second image"])
-    children = [params for slug, params in events if slug == "INSTAGRAM_CREATE_MEDIA_CONTAINER"]
+    children = [params for slug, params in events if slug == "INSTAGRAM_POST_IG_USER_MEDIA"]
     assert [params["alt_text"] for params in children] == ["First image", "Second image"]
     assert all(
         "alt_text" not in params
         for slug, params in events
-        if slug != "INSTAGRAM_CREATE_MEDIA_CONTAINER"
+        if slug != "INSTAGRAM_POST_IG_USER_MEDIA"
     )
     events.clear()
     publish_image_post("https://example.com/image.jpg", "caption", alt_text="Image description")

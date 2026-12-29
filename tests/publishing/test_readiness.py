@@ -22,14 +22,14 @@ def test_waits_for_each_container_before_using_it(monkeypatch, publisher):
         slug = url.rsplit("/", 1)[-1]
         params = json["arguments"]
         events.append(slug)
-        if slug == "INSTAGRAM_GET_POST_STATUS":
-            assert set(params) == {"creation_id"}
-            identifier = params["creation_id"]
+        if slug == "INSTAGRAM_GET_IG_MEDIA":
+            assert params["fields"] == "status_code"
+            identifier = params["ig_media_id"]
             checks[identifier] = checks.get(identifier, 0) + 1
             if checks[identifier] == 2:
                 ready.add(identifier)
             data = {"status_code": "FINISHED" if identifier in ready else "IN_PROGRESS"}
-        elif slug == "INSTAGRAM_CREATE_POST":
+        elif slug == "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH":
             assert params["creation_id"] in ready
             data = {"id": "published"}
         else:
@@ -55,7 +55,7 @@ def test_unready_container_never_crosses_publication_boundary(monkeypatch, statu
     def post(url, **kwargs):
         slug = url.rsplit("/", 1)[-1]
         events.append(slug)
-        data = {"status_code": status} if slug == "INSTAGRAM_GET_POST_STATUS" else {"id": "c"}
+        data = {"status_code": status} if slug == "INSTAGRAM_GET_IG_MEDIA" else {"id": "c"}
         return Mock(ok=True, status_code=200, json=lambda: {"successful": True, "data": data})
 
     monkeypatch.setattr("src.adapters.composio.requests.post", post)
@@ -72,5 +72,5 @@ def test_unready_container_never_crosses_publication_boundary(monkeypatch, statu
     with pytest.raises(error_type):
         publish_image_post("url", "caption", before_publish=callback)
     callback.assert_not_called()
-    assert "INSTAGRAM_CREATE_POST" not in events
-    assert 1 <= events.count("INSTAGRAM_GET_POST_STATUS") <= 4
+    assert "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH" not in events
+    assert 1 <= events.count("INSTAGRAM_GET_IG_MEDIA") <= 4

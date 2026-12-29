@@ -164,7 +164,7 @@ SVG Reels need licensed local audio, or `ALLOW_SILENT_REELS=true` (a repository 
 
 - `assets/audio/catalog.json` (tracked) lists 15 [Mixkit](https://mixkit.co/free-stock-music/) tracks, five each for chill, upbeat and cinematic, with title, artist, listing page, direct download URL, duration and the sha256 of the file. The [Mixkit Stock Music Free License](https://mixkit.co/license/#musicFree) allows "Social Media video posts" and asks for no attribution. It forbids registering the tracks with a rights-management service (Content ID or similar), remixing them into music-only releases, and redistributing the files.
 - `scripts/fetch_audio_catalog.py` (standard library only) downloads the catalog into `assets/audio/<theme>/`, keeps a file only when its sha256 matches, and writes `assets/audio/catalog_manifest.json` with the entries the picker reads. **Both are gitignored: this public repository never commits audio.** The publishing and CI workflows restore them from a cache keyed on the catalog and the script and run the fetch only on a cache miss; a failed download never fails the run.
-- Instagram's audio name stays "Original audio": the container tool this project keeps using has no `audio_name` field.
+- Instagram's audio name stays "Original audio": no `audio_name` is sent with a Reel.
 
 The committed `assets/audio/audio_manifest.json` stays valid and empty for hand-curated entries. The curator supports chill, upbeat, cinematic, ambient, and energetic. Existing compatible downloaded tracks can be explicitly imported:
 
