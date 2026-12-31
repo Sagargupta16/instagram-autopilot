@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.21.2] - 2026-12-31
+
+### Changed
+- Two posts are planned every day. `post_probability` is `[0, 0, 1]` (it was `[0.05, 0.35, 0.60]`) and `skip_probability` is 0 (it was 0.05), so over 2027 the plan holds two slots on 365 days instead of 189. The cap of two posts per UTC day, the 180-minute gap and the 04:00-20:00 UTC window are unchanged. A slot still needs a scheduler tick after its time, so a day can post fewer when GitHub's cron does not fire.
+
 ## [0.21.1] - 2026-12-29
 
 ### Changed

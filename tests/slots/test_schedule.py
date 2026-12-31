@@ -103,7 +103,7 @@ def test_plan_never_uses_the_exclusive_window_end() -> None:
         assert plan_today(date(2026, 9, day), cadence, _PILLARS)[0].time_utc == "19:59"
 
 
-def test_shipped_cadence_plans_at_most_two_posts_three_hours_apart() -> None:
+def test_shipped_cadence_plans_two_posts_three_hours_apart_every_day() -> None:
     config = load_config()
     counts = []
     for offset in range(365):
@@ -113,6 +113,5 @@ def test_shipped_cadence_plans_at_most_two_posts_three_hours_apart() -> None:
         assert minutes == sorted(minutes)
         assert all(b - a >= 180 for a, b in itertools.pairwise(minutes))
         assert all(240 <= m <= 20 * 60 - 40 for m in minutes)
-        counts.append(len(slots))
-    assert max(counts) == 2
-    assert {0, 1, 2} <= set(counts)
+        counts.append(len([slot for slot in slots if not slot.skip]))
+    assert set(counts) == {2}
