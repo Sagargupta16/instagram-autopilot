@@ -81,7 +81,7 @@ class QueueRun:
         """Post into the claimed `key`, moving on past pairs set aside until one posts."""
         while True:
             try:
-                media_id = queued_post.attempt(
+                posted = queued_post.attempt(
                     item,
                     self.queue,
                     key,
@@ -98,7 +98,7 @@ class QueueRun:
             except Exception as error:
                 raise self._failed(key, error) from error
         status = "preview" if self.dry_run else "published"
-        result = {"status": status, "slot": key, "media_id": media_id, "queued": item.slug}
+        result = {"status": status, "slot": key, **posted, "queued": item.slug}
         result |= self.report()
         write_summary(result)
         return result

@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from src.config.config_schema import validate_config
 from src.config.pillar import load_config
 
 
@@ -103,3 +104,12 @@ def test_scene_kind_must_match_content_format(tmp_path, monkeypatch, content_for
     monkeypatch.setattr(pillar, "CONFIG_PATH", path)
     with pytest.raises(ValueError, match="svg_reel pillars need a scene_kind"):
         load_config()
+
+
+def test_share_to_story_is_on_here_off_by_default_and_must_be_a_boolean() -> None:
+    config = load_config()
+    assert config["share_to_story"] is True
+    with pytest.raises(ValueError, match="share_to_story"):
+        validate_config({**config, "share_to_story": "sometimes"})
+    del config["share_to_story"]
+    assert validate_config(config)["share_to_story"] is False

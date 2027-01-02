@@ -1,5 +1,6 @@
 """A queue run sets aside a pair that is bad in its own files and posts the next one, and sets
-nothing aside for a failure that is not in the pair (contract 32). These runs execute the real
+nothing aside for a failure that is not in the pair (contract 32). A published video is then
+shared once as a Story, which never changes the run (contract 33). These runs execute the real
 adapter, flow, checkpoint and ledger; only GitHub, ffprobe, Cloudinary, Composio and the publish
 call are faked."""
 
@@ -11,6 +12,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+import requests
 
 from src import main
 from src.adapters import cloudinary_host, composio, reel_queue
@@ -28,6 +30,11 @@ DAY = "2026-11-27|04:10"
 KEY = f"{DAY}|history-timeline"
 AS = ".failed-20261127T0432Z"
 OTIS, ORCAS = "otis-cut-the-rope", "orcas-sink-yachts"
+CREATE, STATUS, PUBLISH = (
+    "INSTAGRAM_POST_IG_USER_MEDIA",
+    "INSTAGRAM_GET_IG_MEDIA",
+    "INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH",
+)
 
 
 @pytest.fixture
@@ -40,6 +47,7 @@ def release(monkeypatch, tmp_path, sample_config) -> Release:
         reel_queue.ReelQueue, "from_settings", classmethod(lambda cls: cls("owner/repo", "token"))
     )
     sample_config["video_source"] = "queue"
+    sample_config["share_to_story"] = True
     monkeypatch.setattr(main, "load_config", lambda: sample_config)
     slots = [SlotPlan("04:10", sample_config["pillars"][0], False)]
     monkeypatch.setattr(slot_rules, "plan_today", lambda *args: slots)
@@ -68,6 +76,32 @@ def publish(monkeypatch) -> Mock:
     fake = Mock(side_effect=published)
     monkeypatch.setattr(queued_reel_flow, "publish_reel", fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def composio_api(monkeypatch) -> Mock:
+    """Composio's HTTP API. `publish` fakes the Reel's own calls, so only a Story arrives here."""
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    fake = Mock(side_effect=answer)
+    monkeypatch.setattr("src.adapters.composio.requests.post", fake)
+    return fake
+
+
+def answer(url: str, **kwargs) -> Mock:
+    data = {
+        CREATE: {"id": "story-container"},
+        STATUS: {"status_code": "FINISHED"},
+        PUBLISH: {"id": "story-1"},
+    }[action(url)]
+    return Mock(ok=True, status_code=200, json=lambda: {"successful": True, "data": data})
+
+
+def action(url: str) -> str:
+    return url.rsplit("/", 1)[-1]
+
+
+def actions(composio_api: Mock) -> list[str]:
+    return [action(call.args[0]) for call in composio_api.call_args_list]
 
 
 def summary() -> dict:
@@ -459,3 +493,122 @@ def test_post_now_refuses_when_a_set_aside_empties_the_queue(release, ledger, pu
 
     assert summary()["set_aside"][0]["slug"] == OTIS
     assert ledger.snapshot()["slots"] == {}
+
+
+def test_a_published_reel_is_shared_once_as_a_story_after_its_receipt_and_rename(
+    release, ledger, publish, composio_api
+) -> None:
+    release.pair(OTIS, entry("Otis cut the rope"))
+    before = []
+
+    def watched(url, **kwargs):
+        before.append((ledger.get(KEY)["status"], [name for _, name in release.renames]))
+        return answer(url, **kwargs)
+
+    composio_api.side_effect = watched
+
+    result = main.run(now=NOW)
+
+    assert actions(composio_api) == [CREATE, STATUS, PUBLISH]
+    final = ("published", [f"posted-{OTIS}.mp4", f"posted-{OTIS}.json"])
+    assert before == [final] * 3
+    container = composio_api.call_args_list[0].kwargs["json"]["arguments"]
+    assert (container["media_type"], container["video_url"]) == ("STORIES", "https://cdn/r.mp4")
+    assert (result["media_id"], result["story_media_id"]) == ("media-1", "story-1")
+    assert summary() == result
+    assert ledger.get(KEY)["media_id"] == "media-1"
+
+
+def _refused(url, **kwargs):
+    result = {"successful": False, "error": "token secret-value refused"}
+    return Mock(ok=True, status_code=200, json=lambda: result)
+
+
+def _status(code):
+    result = {"successful": True, "data": {"status_code": code}}
+    return lambda url, **kwargs: Mock(ok=True, status_code=200, json=lambda: result)
+
+
+def _lost(url, **kwargs):
+    raise requests.ConnectionError("token secret-value, response lost")
+
+
+@pytest.mark.parametrize(
+    ("failing", "fault", "error", "publishes"),
+    [
+        (CREATE, _refused, "ComposioActionError", 0),
+        (STATUS, _status("ERROR"), "ComposioActionError", 0),
+        (STATUS, _status("IN_PROGRESS"), "TimeoutError", 0),
+        (PUBLISH, _refused, "ComposioActionError", 1),
+        (PUBLISH, _lost, "ComposioRequestError", 1),
+    ],
+    ids=["container", "processing", "timeout", "publish-refused", "publish-lost"],
+)
+def test_a_failed_story_leaves_the_reel_published(
+    release, ledger, publish, composio_api, caplog, failing, fault, error, publishes
+) -> None:
+    release.pair(OTIS, entry("Otis cut the rope"))
+    composio_api.side_effect = lambda url, **kwargs: (
+        fault(url, **kwargs) if action(url) == failing else answer(url, **kwargs)
+    )
+
+    result = main.run(now=NOW)
+
+    assert (result["status"], result["media_id"]) == ("published", "media-1")
+    assert "story_media_id" not in summary()
+    assert ledger.get(KEY)["status"] == "published"
+    assert release.names() == [f"posted-{OTIS}.json", f"posted-{OTIS}.mp4"]
+    assert actions(composio_api).count(PUBLISH) == publishes
+    (warning,) = [record.getMessage() for record in caplog.records if record.levelname == "WARNING"]
+    assert error in warning
+    assert "secret-value" not in caplog.text
+
+
+def test_a_video_over_a_minute_is_not_shared_as_a_story(
+    release, ledger, publish, composio_api, caplog
+) -> None:
+    caplog.set_level("INFO")
+    release.pair(OTIS, entry("Otis cut the rope", duration_s=60.5), video(duration=60.5))
+
+    assert main.run(now=NOW)["status"] == "published"
+
+    composio_api.assert_not_called()
+    assert "story_media_id" not in summary()
+    assert (
+        sum("it is not shared as a Story" in record.getMessage() for record in caplog.records) == 1
+    )
+
+
+def test_share_to_story_false_shares_nothing(
+    release, ledger, publish, composio_api, sample_config
+) -> None:
+    sample_config["share_to_story"] = False
+    release.pair(OTIS, entry("Otis cut the rope"))
+
+    assert main.run(now=NOW)["status"] == "published"
+
+    composio_api.assert_not_called()
+
+
+def test_a_dry_run_shares_no_story(release, publish, composio_api) -> None:
+    release.pair(OTIS, entry("Otis cut the rope"))
+
+    result = main.run(dry_run=True, now=NOW)
+
+    assert (result["status"], result["media_id"]) == ("preview", None)
+    composio_api.assert_not_called()
+    publish.assert_not_called()
+
+
+def test_a_reel_that_did_not_publish_is_not_shared(release, ledger, publish, composio_api) -> None:
+    def lost(*, before_publish, **kwargs):
+        before_publish("container-1")
+        raise TimeoutError("publish response lost")
+
+    publish.side_effect = lost
+    release.pair(OTIS, entry("Otis cut the rope"))
+
+    with pytest.raises(RuntimeError, match=f"Publication failed for {KEY}"):
+        main.run(now=NOW)
+
+    composio_api.assert_not_called()

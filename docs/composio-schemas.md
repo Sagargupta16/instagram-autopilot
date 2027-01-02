@@ -32,6 +32,12 @@ never called a publish action.
   `share_to_feed`, `thumb_offset` (integer milliseconds), `is_carousel_item`, `location_id`
   and `alt_text` (a single image or an image carousel child, at most 1,000 characters). It
   also takes `audio_name`, which we do not send, so the name stays Instagram's default.
+- A Story is a draft of the same action with `media_type` `STORIES` (schema and Meta's media
+  reference read 2027-01-02; a draft reached `FINISHED` that day, never published). We send `ig_user_id`, `video_url` and
+  `media_type` only: `caption`, `share_to_feed`, `thumb_offset` and `alt_text` are not for
+  stories. Meta takes an MP4 (H.264, AAC, 9:16) of at most 60 seconds and 100 MB. Link, poll
+  and location stickers cannot be published through the API, and a story expires after 24
+  hours. The publish action is the same as for a Reel.
 - A draft does not show its cover, and Instagram accepted impossible `thumb_offset` values
   without an error (draft check). Only a published Reel shows that the offset was used.
 - Its docs say to write hashtags as `%23`. **Do not.** Draft check: Instagram refused a

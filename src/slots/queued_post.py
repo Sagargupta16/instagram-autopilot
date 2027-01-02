@@ -14,6 +14,7 @@ from src.adapters import cloudinary_host, composio
 from src.adapters.reel_queue import QueuedReel, ReelQueue
 from src.content.dedup import record_post
 from src.flows.queued_reel_flow import post_queued_reel
+from src.publishing.story import MAX_S, publish_story
 from src.slots import checkpoint
 from src.state.ledger import Ledger
 
@@ -38,9 +39,10 @@ def attempt(
     *,
     clock: Callable[[], datetime],
     dry_run: bool,
-) -> str | None:
-    """Post `item` into the claimed `key` and rename it `posted-`; returns the media ID (None
-    for a preview) and raises whatever failed, leaving the receipt to the caller."""
+) -> dict[str, str | None]:
+    """Post `item` into the claimed `key`, rename it `posted-` and share it as a Story; returns
+    the media IDs for the run summary (`media_id` is None for a preview) and raises whatever
+    failed before the receipt was final, leaving the receipt to the caller."""
     entry = item.entry
     if not dry_run:
         cloudinary_host.configure()
@@ -56,18 +58,38 @@ def attempt(
         ledger.remember(key, entry.title, content, clock())
         record_post(entry.title)
     guard = None if dry_run else checkpoint.guard(config, ledger, key, clock)
-    media_id = post_queued_reel(item, queue, dry_run=dry_run, before_publish=guard)
+    posted = post_queued_reel(item, queue, dry_run=dry_run, before_publish=guard)
+    if posted is None:
+        return {"media_id": None}
+    media_id, video_url = posted
     if ledger:
         ledger.complete(key, media_id, clock())
-    if media_id:
-        try:
-            queue.mark_posted(item)
-        except Exception as error:
-            # The published receipt already keeps this title from posting again.
-            log.warning(
-                "Reel %s published, but queue entry %s was not renamed (%s)",
-                media_id,
-                item.slug,
-                type(error).__name__,
-            )
-    return media_id
+    try:
+        queue.mark_posted(item)
+    except Exception as error:
+        # The published receipt already keeps this title from posting again.
+        log.warning(
+            "Reel %s published, but queue entry %s was not renamed (%s)",
+            media_id,
+            item.slug,
+            type(error).__name__,
+        )
+    story_id = _share_story(item, video_url) if config["share_to_story"] else None
+    return {"media_id": media_id} | ({"story_media_id": story_id} if story_id else {})
+
+
+def _share_story(item: QueuedReel, video_url: str) -> str | None:
+    """The published Reel's video as a Story, best effort: the Reel's receipt is final, so a
+    failure here is only logged (contract 33)."""
+    if item.entry.duration_s > MAX_S:
+        log.info("Reel %s is over %d s, so it is not shared as a Story", item.slug, MAX_S)
+        return None
+    try:
+        return publish_story(video_url)
+    except Exception as error:
+        log.warning(
+            "Reel %s published, but sharing it as a Story failed (%s)",
+            item.slug,
+            type(error).__name__,
+        )
+        return None

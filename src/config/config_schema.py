@@ -80,6 +80,8 @@ class Strategy(BaseModel):
     cadence: Cadence = Field(default_factory=Cadence)
     # "queue" posts finished videos from the private Reel queue and generates nothing.
     video_source: Literal["generate", "queue"] = "generate"
+    # A published queued Reel is also shared once as a Story (contract 33).
+    share_to_story: bool = False
     pillars: list[Pillar] = Field(min_length=1)
     persona: Persona
     models: Models

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.0] - 2027-01-02
+
+### Added
+- A queued Reel is also shared as a Story. Once the Reel's receipt says `published` and its pair is renamed `posted-`, the run posts the same hosted video once more as a `STORIES` container (`src/publishing/story.py`) and lists its ID in the run summary as `story_media_id`. It is best effort: a failed Story logs one warning with the error's type, beside the Composio client's own lines, is never published a second time, and changes nothing about the Reel, its receipt or the run's result. A video over 60 seconds, Meta's limit for a Story, is not shared, and the log says so. Dry runs and generated posts share nothing. `share_to_story` in `config.json` turns it off.
+- Not covered: a Story posted through the API cannot carry a link sticker, so it does not lead back to the Reel. It is gone after 24 hours, and highlights are made by hand in the app.
+
 ## [0.21.2] - 2026-12-31
 
 ### Changed
