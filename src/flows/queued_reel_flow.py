@@ -36,8 +36,9 @@ def post_queued_reel(
     *,
     dry_run: bool,
     before_publish: Callable[[str], None] | None = None,
-) -> str | None:
-    """Return the media ID, or None for a saved preview; never retry publishing."""
+) -> tuple[str, str] | None:
+    """Return the media ID and the hosted video's URL, or None for a saved preview; never
+    retry publishing."""
     entry = item.entry
     try:
         with tempfile.TemporaryDirectory(prefix="queued-reel-") as temporary:
@@ -61,12 +62,13 @@ def post_queued_reel(
         log.error("Queued Reel %s skipped before publishing (%s)", item.slug, detail)
         raise QueuedReelError(f"Queued Reel skipped before publishing: {detail}") from error
 
-    return publish_reel(
+    media_id = publish_reel(
         video_url=video_url,
         caption=entry.text,
         before_publish=before_publish,
         thumb_offset=entry.cover_ms,
     )
+    return media_id, video_url
 
 
 def _verify(item: QueuedReel, video: Path) -> dict:

@@ -19,6 +19,7 @@
     "skip_probability": 0
   },
   "video_source": "queue",
+  "share_to_story": true,
   "categories": ["tech", "stats", "history"],
   "pillars": [
     {

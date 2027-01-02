@@ -27,7 +27,7 @@ nodes:
   wiki: { icon: si:wikipedia, label: Wikipedia, size: md, in: sources, evidence: "src/adapters/sources/wikipedia.py:108#fetch_top_articles_with_extracts" }
   claim: { icon: tabler:calendar-clock, label: Claim the slot, note: "due slot or now, cap and gap", in: runner, evidence: "src/main.py:225#claimed" }
   fetch: { icon: tabler:news, label: Fetch evidence, note: + recent topics, in: runner, align: claim, evidence: "src/content/topic.py:49#fetch_trending_topics" }
-  bedrock: { icon: aws:bedrock, label: Amazon Bedrock, note: "Claude: topic, scene", in: aws, evidence: ["src/adapters/bedrock.py:17#INVOKE_URL", "config.json:86#text"] }
+  bedrock: { icon: aws:bedrock, label: Amazon Bedrock, note: "Claude: topic, scene", in: aws, evidence: ["src/adapters/bedrock.py:17#INVOKE_URL", "config.json:87#text"] }
   gate: { icon: tabler:shield-check, label: Grounding gate, note: two repair calls, in: runner, evidence: ["src/content/scenes.py:271#validate_svg_content", "src/content/grounding.py:140#ungrounded", "src/content/caption.py:22#SCENE_REPAIRS"] }
   svg: { icon: tabler:svg, label: SMIL SVG, note: "1080x1920, 3D depth", in: render, evidence: "src/media/svg/reel_svg.py:92#compose" }
   chrome: { icon: logos:chrome, label: Headless Chrome, note: 30 fps frames, in: render, evidence: "src/media/video/svg_video.py:105#browser_command" }
